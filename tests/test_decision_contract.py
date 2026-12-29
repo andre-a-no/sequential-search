@@ -12,14 +12,17 @@
 """
 from __future__ import annotations
 
+import math
+from dataclasses import replace
+
 import pytest
 
 from sequential_search.core.edge import (
+    TERMINAL_DECISIONS,
     Decision,
     Edge,
     EvidenceState,
     RuleContractError,
-    TERMINAL_DECISIONS,
     threshold_rule,
 )
 from sequential_search.policy.base import Budgets
@@ -86,6 +89,34 @@ def test_overrefund_rejected_b2() -> None:
         b.refund(alpha=0.0, cost=31.0)
 
 
-def test_negative_budget_invalid() -> None:
-    with pytest.raises(ValueError):
-        Budgets(alpha_left=-0.01, cost_left=1.0)
+@pytest.mark.parametrize("field", ["alpha_left", "cost_left", "alpha_reserved", "cost_reserved"])
+@pytest.mark.parametrize("value", [-0.005, math.nan, math.inf, -math.inf, True])
+def test_invalid_budget_field(field: str, value: float) -> None:
+    with pytest.raises(ValueError, match=field):
+        replace(Budgets(0.05, 100), **{field: value})
+
+
+@pytest.mark.parametrize("operation", [Budgets.reserve, Budgets.refund])
+@pytest.mark.parametrize("value", [-0.005, math.nan, math.inf, -math.inf, True])
+def test_invalid_transfer_is_rejected_before_arithmetic(operation, value: float) -> None:
+    # Both balances are positive. Negative transfers could otherwise reverse direction.
+    b = Budgets(0.05, 100).reserve(0.01, 30)
+    with pytest.raises(ValueError, match="alpha"):
+        operation(b, alpha=value, cost=1)
+    with pytest.raises(ValueError, match="cost"):
+        operation(b, alpha=0.005, cost=value)
+
+
+def test_affordability_matches_reservation_at_the_boundary() -> None:
+    b = Budgets(0.05, 1)
+    assert b.can_afford(1)
+    reserved = b.reserve(0.05, 1)
+    assert reserved.refund(0.05, 1) == b
+    assert reserved.can_afford(0)
+    assert reserved.reserve(0, 0) == reserved
+    over = math.nextafter(1.0, math.inf)
+    assert not b.can_afford(over)
+    with pytest.raises(ValueError, match="B1"):
+        b.reserve(0, over)
+    with pytest.raises(ValueError, match="B2"):
+        reserved.refund(0, over)
