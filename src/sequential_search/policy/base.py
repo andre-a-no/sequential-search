@@ -11,8 +11,16 @@
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol, Sequence
+from sys import float_info
+from typing import Protocol
+
+
+def _check_amount(name: str, value: float) -> None:
+    # A range test also handles integers too large for conversion to float.
+    if type(value) not in (int, float) or not 0 <= value <= float_info.max:
+        raise ValueError(f"{name} must be finite and non-negative, got {value!r}")
 
 
 @dataclass(frozen=True)
@@ -39,9 +47,7 @@ class Budgets:
 
     def __post_init__(self) -> None:
         for name in ("alpha_left", "cost_left", "alpha_reserved", "cost_reserved"):
-            v = getattr(self, name)
-            if v < 0:
-                raise ValueError(f"Budgets.{name} must be non-negative, got {v}")
+            _check_amount(f"Budgets.{name}", getattr(self, name))
 
     @property
     def alpha_total(self) -> float:
@@ -52,15 +58,17 @@ class Budgets:
         return self.cost_left + self.cost_reserved
 
     def can_afford(self, cost: float) -> bool:
-        return cost <= self.cost_left + 1e-12
+        return type(cost) in (int, float) and 0 <= cost <= self.cost_left
 
-    def reserve(self, alpha: float, cost: float) -> "Budgets":
+    def reserve(self, alpha: float, cost: float) -> Budgets:
         """Выделить α и стоимость под ребро/узел. Непревышение — B1."""
-        if alpha > self.alpha_left + 1e-12:
+        _check_amount("reserve.alpha", alpha)
+        _check_amount("reserve.cost", cost)
+        if alpha > self.alpha_left:
             raise ValueError(
                 f"reserve(alpha={alpha}) exceeds alpha_left={self.alpha_left} (B1)"
             )
-        if cost > self.cost_left + 1e-12:
+        if cost > self.cost_left:
             raise ValueError(
                 f"reserve(cost={cost}) exceeds cost_left={self.cost_left} (B1)"
             )
@@ -71,13 +79,15 @@ class Budgets:
             cost_reserved=self.cost_reserved + cost,
         )
 
-    def refund(self, alpha: float, cost: float) -> "Budgets":
+    def refund(self, alpha: float, cost: float) -> Budgets:
         """Вернуть неизрасходованное в пул (семантика WITHDRAW). Ограничено B2."""
-        if alpha > self.alpha_reserved + 1e-12:
+        _check_amount("refund.alpha", alpha)
+        _check_amount("refund.cost", cost)
+        if alpha > self.alpha_reserved:
             raise ValueError(
                 f"refund(alpha={alpha}) exceeds alpha_reserved={self.alpha_reserved} (B2)"
             )
-        if cost > self.cost_reserved + 1e-12:
+        if cost > self.cost_reserved:
             raise ValueError(
                 f"refund(cost={cost}) exceeds cost_reserved={self.cost_reserved} (B2)"
             )
