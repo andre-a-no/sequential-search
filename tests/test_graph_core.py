@@ -1,6 +1,8 @@
 """Юнит-тесты слоя контрактов (ADR-003, слой 1). Работают БЕЗ upstream."""
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from sequential_search.core.edge import Decision, Edge, EvidenceState, threshold_rule
@@ -36,9 +38,11 @@ def test_observation_rejects_t_zero():
         Observation(t=0, values={"x": 1})
 
 
-def test_check_node_rejects_negative_cost():
-    with pytest.raises(ValueError):
-        check_node(FakeNode("n", cost=-1.0))
+@pytest.mark.parametrize("cost", [-1.0, math.nan, math.inf, -math.inf, True])
+def test_invalid_cost_is_never_affordable(cost: float) -> None:
+    with pytest.raises(ValueError, match="cost"):
+        check_node(FakeNode("n", cost=cost))
+    assert not Budgets(0.05, 100).can_afford(cost)
 
 
 def test_dag_merging_no_double_counting():

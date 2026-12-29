@@ -13,8 +13,10 @@
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Mapping, Protocol, runtime_checkable
+from sys import float_info
+from typing import Any, Protocol, runtime_checkable
 
 
 @dataclass(frozen=True)
@@ -72,5 +74,5 @@ def check_node(node: Node) -> None:
     if not isinstance(key, str) or not key:
         raise ValueError(f"node '{node.name}': canonical_key must be non-empty str")
     c = node.cost()
-    if not (isinstance(c, (int, float)) and c >= 0):
-        raise ValueError(f"node '{node.name}': cost must be a non-negative number, got {c!r}")
+    if type(c) not in (int, float) or not 0 <= c <= float_info.max:
+        raise ValueError(f"node '{node.name}': cost must be finite and non-negative, got {c!r}")
